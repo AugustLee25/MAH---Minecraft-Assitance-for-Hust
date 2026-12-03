@@ -1,0 +1,55 @@
+# File: .gitignore  (repo GitHub: MAH - Minecraft Assistance for HUST)
+# Đưa lên GitHub mọi thứ cần để chạy lại server và xem world flat.
+# KHÔNG đưa: mật khẩu, log, file Paper tự tải về, trạng thái chạy riêng của từng máy.
+
+# ---- Dữ liệu làm việc của Claude ----
+.claude/
+
+# ---- PaperMC: Paper tự tải lại ở lần chạy đầu (cần Internet) ----
+paper-server/cache/
+paper-server/libraries/
+paper-server/versions/
+paper-server/logs/
+paper-server/crash-reports/
+paper-server/debug/
+
+# ---- PaperMC: cấu hình riêng từng máy hoặc có mật khẩu ----
+# server.properties chứa rcon.password -> repo chỉ có server.properties.example (start.bat tự chép)
+paper-server/server.properties
+# mỗi người chạy server tự đồng ý EULA (start.bat hỏi ở lần chạy đầu)
+paper-server/eula.txt
+paper-server/.console_history
+paper-server/usercache.json
+paper-server/banned-*.json
+paper-server/ops.json
+paper-server/whitelist.json
+paper-server/version_history.json
+# config.yml của plugin trên máy chạy server chứa mật khẩu MQTT thật
+paper-server/plugins/VirtualCampus_DungLM/config.yml
+paper-server/plugins/.paper-remapped/
+paper-server/plugins/bStats/
+paper-server/plugins/spark/
+paper-server/plugins/WorldEdit/.archive-unpack/
+paper-server/plugins/WorldEdit/sessions/
+
+# ---- World: giữ nguyên thư mục world (flat), chỉ bỏ file khóa lúc server chạy ----
+paper-server/world*/session.lock
+
+# ---- Java / Maven ----
+mqtt-plugin/target/
+
+# ---- Python / Jupyter ----
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+# trạng thái chạy của rss_worker.py (tin đã gửi), mỗi máy một bản
+python-worker/sent_news.json*
+python-worker/halloffame_preview*.png
+
+# ---- IDE / hệ điều hành ----
+.vscode/
+.idea/
+*.iml
+Thumbs.db
+desktop.ini

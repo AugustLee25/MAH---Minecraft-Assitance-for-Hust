@@ -1,0 +1,148 @@
+<!-- File: mqtt-plugin/pom.xml -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>vn.hust</groupId>
+    <artifactId>my-mqtt-plugin</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+
+    <name>VirtualCampus_DungLM</name>
+    <description>Virtual Campus (HUST) - cầu nối MQTT giữa Worker Python và server PaperMC</description>
+
+    <properties>
+        <java.version>21</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+
+        <paper.version>1.21.1-R0.1-SNAPSHOT</paper.version>
+        <paho.version>1.2.5</paho.version>
+
+        <!-- Gói đích cho thư viện được đóng gói kèm, tránh xung đột với plugin khác cũng dùng Paho -->
+        <shaded.package>vn.hust.plugin.libs</shaded.package>
+    </properties>
+
+    <repositories>
+        <repository>
+            <id>papermc</id>
+            <url>https://repo.papermc.io/repository/maven-public/</url>
+        </repository>
+    </repositories>
+
+    <dependencies>
+        <!-- Paper API: server đã có sẵn lúc chạy -> scope provided (KHÔNG đóng gói vào jar).
+             Paper API đã kèm sẵn Adventure (net.kyori.adventure) và Gson. -->
+        <dependency>
+            <groupId>io.papermc.paper</groupId>
+            <artifactId>paper-api</artifactId>
+            <version>${paper.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Eclipse Paho MQTT v3.1.1 client: server KHÔNG có sẵn -> phải đóng gói vào jar (scope compile). -->
+        <dependency>
+            <groupId>org.eclipse.paho</groupId>
+            <artifactId>org.eclipse.paho.client.mqttv3</artifactId>
+            <version>${paho.version}</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <!-- Tên file jar cố định, không kèm version: tránh đè jar của nhóm khác trên máy chủ chung -->
+        <finalName>VirtualCampus_DungLM</finalName>
+
+        <resources>
+            <!-- Chỉ plugin.yml cần thay thế ${project.version}; config.yml giữ nguyên nội dung -->
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>plugin.yml</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>plugin.yml</exclude>
+                </excludes>
+            </resource>
+        </resources>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <release>${java.version}</release>
+                    <compilerArgs>
+                        <arg>-Xlint:deprecation</arg>
+                        <arg>-Xlint:unchecked</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.3.1</version>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+            </plugin>
+
+            <!-- Fat JAR: gộp Paho vào chung file jar của plugin -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+
+                            <relocations>
+                                <relocation>
+                                    <pattern>org.eclipse.paho</pattern>
+                                    <shadedPattern>${shaded.package}.paho</shadedPattern>
+                                </relocation>
+                            </relocations>
+
+                            <transformers>
+                                <!-- BẮT BUỘC: Paho nạp module mạng "tcp://", "ssl://" qua ServiceLoader
+                                     (META-INF/services). Thiếu dòng này sẽ gặp lỗi
+                                     "no NetworkModule installed for scheme tcp". -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+
+                            <filters>
+                                <!-- Jar Paho có chữ ký số (ECLIPSE_.SF/.RSA); giữ lại chữ ký sau khi gộp
+                                     sẽ gây SecurityException "Invalid signature file digest". -->
+                                <filter>
+                                    <artifact>org.eclipse.paho:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>META-INF/MANIFEST.MF</exclude>
+                                        <exclude>META-INF/maven/**</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

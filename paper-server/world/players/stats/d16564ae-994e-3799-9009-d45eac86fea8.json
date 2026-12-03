@@ -1,0 +1,50 @@
+{
+  "stats": {
+    "minecraft:dropped": {
+      "minecraft:rotten_flesh": 3,
+      "minecraft:polished_deepslate": 1
+    },
+    "minecraft:used": {
+      "minecraft:fox_spawn_egg": 1,
+      "minecraft:grass_block": 1,
+      "minecraft:mooshroom_spawn_egg": 1,
+      "minecraft:sniffer_spawn_egg": 1,
+      "minecraft:nautilus_spawn_egg": 1,
+      "minecraft:glow_item_frame": 2,
+      "minecraft:copper_golem_spawn_egg": 1,
+      "minecraft:polished_deepslate": 101,
+      "minecraft:enderman_spawn_egg": 1,
+      "minecraft:snow_golem_spawn_egg": 1,
+      "minecraft:rotten_flesh": 1,
+      "minecraft:snow_block": 42,
+      "minecraft:iron_golem_spawn_egg": 42,
+      "minecraft:black_concrete_powder": 59,
+      "minecraft:black_stained_glass_pane": 15,
+      "minecraft:polar_bear_spawn_egg": 1,
+      "minecraft:black_stained_glass": 145
+    },
+    "minecraft:killed": {
+      "minecraft:slime": 2
+    },
+    "minecraft:picked_up": {
+      "minecraft:rotten_flesh": 3
+    },
+    "minecraft:custom": {
+      "minecraft:time_since_rest": 588592,
+      "minecraft:walk_one_cm": 90200,
+      "minecraft:leave_game": 7,
+      "minecraft:mob_kills": 2,
+      "minecraft:damage_dealt": 75,
+      "minecraft:play_time": 588592,
+      "minecraft:jump": 137,
+      "minecraft:time_since_death": 588592,
+      "minecraft:drop": 2,
+      "minecraft:sprint_one_cm": 4089,
+      "minecraft:total_world_time": 588592,
+      "minecraft:fly_one_cm": 373441,
+      "minecraft:crouch_one_cm": 1443,
+      "minecraft:sneak_time": 1200
+    }
+  },
+  "DataVersion": 4790
+}

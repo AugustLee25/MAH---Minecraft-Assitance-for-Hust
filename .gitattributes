@@ -1,0 +1,13 @@
+# File: .gitattributes
+# cmd.exe đọc sai nhãn/goto nếu file .bat chỉ có LF -> luôn giữ CRLF
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+# Maven wrapper cho Linux/macOS phải giữ LF
+mvnw        text eol=lf
+*.sh        text eol=lf
+# Dữ liệu nhị phân của Minecraft / Java
+*.mca       binary
+*.dat       binary
+*.dat_old   binary
+*.jar       binary
+*.schematic binary

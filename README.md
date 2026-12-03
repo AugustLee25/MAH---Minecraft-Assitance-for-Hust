@@ -1,239 +1,304 @@
-# MAH
-TÌM HIỂU VỀ KHẢ NĂNG ĐỒNG BỘ DỮ LIỆU GIỮA THẾ GIỚI THẬT VÀ MINECRAFT JAVA EDITION (ỨNG DỤNG FETCH API VÀ TỐI ƯU HÓA LUỒNG DỮ LIỆU TCP/IP)
+# MAH – Minecraft Assistance for HUST (Virtual Campus)
 
+Đồ án tốt nghiệp: **Nghiên cứu và xây dựng hệ thống tự động hóa phân phối dữ liệu đa phương tiện trong môi trường thực tế ảo (Virtual Campus)**.
+Sinh viên: **Lê Minh Dũng** (IT-E6, Đại học Bách khoa Hà Nội) · Giảng viên hướng dẫn: **ThS. Nguyễn Đức Tiến**.
 
+Repo này là **bản chính đang chạy** của đồ án:
 
-# Hệ Thống Đồng Bộ Dữ Liệu HUST News Vào Minecraft 
+- `paper-server/` – server PaperMC 26.1.2 dựng sẵn, kèm **thế giới flat** của đồ án (`paper-server/world`, lưu ngày 23/09/2026);
+- `mqtt-plugin/` – mã nguồn plugin Java `VirtualCampus_DungLM` (nhận dữ liệu qua MQTT, hiển thị trong game);
+- `python-worker/` – các worker Python lấy dữ liệu của trường (tin tức, học phần, ảnh vinh danh, trợ lý ảo Gemini).
 
-    CHƯƠNG 1: TỔNG QUAN VÀ ĐẶT VẤN ĐỀ
-1.1 Bối cảnh và Đặt vấn đề
-Minecraft Java Edition, với nền tảng mã nguồn mở và khả năng tùy biến sâu rộng, đã vượt qua giới hạn của một trò chơi giải trí thông thường để trở thành một môi trường mô phỏng không gian số (Sandbox/Metaverse) đắc lực. Tuy nhiên, một không gian ảo chỉ thực sự có giá trị khi nó duy trì được tính 'sống động' thông qua việc kết nối và phản ánh thông tin từ thế giới thực. Bài toán đặt ra là làm thế nào để thiết lập một cầu nối dữ liệu (Data Bridge) liên tục từ một API ngoại vi vào bên trong máy chủ Minecraft mà không can thiệp sâu vào mã nguồn (modding) phía máy khách (Client), đồng thời phải giải quyết được bài toán hiển thị trực quan (UI/UX) cho người dùng trong không gian 3D.
+> **Thầy chỉ cần xem thế giới?** Hãy dùng đúng **Minecraft Java Edition 26.1.2** và làm theo [mục 1](#1-xem-thế-giới-flat).
+> Mở world bằng phiên bản khác (ví dụ 1.21.x), hoặc tạo world mới rồi chép đè một phần file, sẽ ra **địa hình bình thường** thay vì flat. Nguyên nhân và cách sửa ở [mục 2](#2-vì-sao-mở-ra-lại-là-world-bình-thường).
 
+## Mục lục
 
-1.2 Mục tiêu nghiên cứu
-Đề tài hướng tới ba mục tiêu cốt lõi:
-
-1. Đồng bộ dữ liệu xuyên nền tảng: Đọc, phân tách và truyền tải dữ liệu tự động từ API thực tế (RSS Feed của nhà trường) vào máy chủ game thông qua giao thức điều khiển từ xa (RCON).
-
-2. Phân tích tài liệu hệ thống lõi: Nghiên cứu cấu trúc dữ liệu NBT (Named Binary Tag) và giao thức TCP RCON từ các tài liệu gốc của Mojang và Valve để ánh xạ vào mã nguồn ứng dụng.
-
-3. Nghiên cứu UI/UX trong không gian khối (Voxel): Thực nghiệm đo lường kích thước hiển thị. Phân tích cụ thể một đoạn văn bản dài 20 ký tự (chuẩn thông báo) cần được thiết lập ma trận biến đổi cỡ nào (Scale), chiếm bao nhiêu Block không gian để đảm bảo tiêu chuẩn quang học từ xa.
-
----
-    CHƯƠNG 2: PHÂN TÍCH TÀI LIỆU GỐC VÀ CƠ SỞ LÝ THUYẾT
-2.1 Tài liệu gốc về Giao thức Source RCON (Valve Protocol Specification)
-Theo tài liệu 'Source RCON Protocol' được chuẩn hóa bởi Valve Corporation và áp dụng trong hệ thống máy chủ Minecraft, RCON là một giao thức hoạt động trên tầng giao vận TCP/IP. Mỗi lệnh gửi đến server không phải là một chuỗi văn bản thông thường, mà phải được đóng gói theo cấu trúc nhị phân (Binary Packet) cực kỳ nghiêm ngặt nhằm tránh tràn bộ đệm (Buffer Overflow).
-Cấu trúc một gói tin RCON tiêu chuẩn gồm 4 trường dữ liệu được sắp xếp theo trật tự Little-Endian:
-- Kích thước (Length): 32-bit Integer, xác định tổng độ dài của phần dữ liệu phía sau.
-- Mã định danh (Request ID): 32-bit Integer, do Client tự sinh ra để server dùng đồng bộ hóa gói tin trả về.
-- Loại gói tin (Type): 32-bit Integer. Giá trị 3 (SERVERDATA_AUTH) dùng để gửi mật khẩu xác thực; Giá trị 2 (SERVERDATA_EXECCOMMAND) dùng để chạy lệnh.
-- Nội dung dữ liệu (Payload): Chuỗi ASCII/UTF-8 chứa lệnh thực thi, bắt buộc kết thúc bằng hai byte Null (\x00\x00).
-Sự hiểu biết sâu sắc về tài liệu này là cơ sở để quyết định không sử dụng các lệnh shell thủ công mà ứng dụng thư viện chuyên dụng (như mcrcon trong Python) để xử lý việc mã hóa (pack) và giải mã (unpack) các luồng byte socket theo đúng chuẩn của máy chủ.
-
-
-2.2 Tài liệu gốc về Thực thể Text Display (Minecraft Wiki & Mojang Docs)
-Tài liệu kỹ thuật từ Minecraft Wiki quy định rất rõ về họ thực thể 'Display Entities' được giới thiệu từ bản vá 1.19.4. Trong đó, thực thể `text_display` được thiết kế chuyên biệt để thay thế các phương pháp hiển thị chữ cũ (như dùng Armor Stand). Điểm khác biệt cốt lõi nằm ở cách thực thể này lưu trữ nội dung văn bản. Văn bản không được lưu dưới dạng chuỗi thô (Raw string) mà được quản lý bởi thẻ NBT có tên là `text`, chứa dữ liệu tuân thủ định dạng JSON Text Component.
-Theo đặc tả của Mojang, một JSON Text Component hợp lệ hỗ trợ phân cấp cây thuộc tính sâu. Ví dụ một cấu trúc gốc:
-{"text": "Nội dung chính", "color": "white", "extra": [{"text": "Dòng bổ sung", "bold": true}]}
-Ngoài ra, tài liệu quy định thực thể này chịu sự chi phối của Ma trận biến đổi Affine (Transformation Matrix). Các thuộc tính bao gồm `translation` (dịch chuyển không gian), `left_rotation`/`right_rotation` (góc xoay Quaternion), và `scale` (độ phóng đại). Đây chính là cơ sở lý thuyết để giải quyết bài toán UI/UX ở các phần sau của đồ án.
+1. [Xem thế giới flat](#1-xem-thế-giới-flat)
+2. [Vì sao mở ra lại là world bình thường?](#2-vì-sao-mở-ra-lại-là-world-bình-thường)
+3. [Cấu trúc repo](#3-cấu-trúc-repo)
+4. [Chạy đầy đủ hệ thống (MQTT + worker)](#4-chạy-đầy-đủ-hệ-thống-mqtt--worker)
+5. [Build lại plugin từ mã nguồn](#5-build-lại-plugin-từ-mã-nguồn)
+6. [Bảo mật: những gì không có trong repo](#6-bảo-mật-những-gì-không-có-trong-repo)
+7. [Xử lý sự cố](#7-xử-lý-sự-cố)
+8. [Lịch sử phát triển](#8-lịch-sử-phát-triển)
 
 ---
-    CHƯƠNG 3: ÁP DỤNG LÝ THUYẾT VÀO KIẾN TRÚC MÃ NGUỒN
-3.1 Thiết kế Kiến trúc Phân tách (Decoupled System Architecture)
-Dựa trên các phân tích lý thuyết, hệ thống được thiết kế hoàn toàn theo mô hình phân rã module (Decoupling). Luồng công việc được phân tách thành hai tiến trình vật lý hoàn toàn độc lập:
-1. Tiến trình Ngoại vi (Python Daemon): Nắm giữ toàn bộ logic phức tạp bao gồm Fetching RSS từ API thực tế qua HTTPS, phân tách cú pháp XML, xử lý ngoại lệ mạng, và đóng gói JSON thành NBT. Tiến trình này chạy như một 'Công nhân ngầm' (Background Worker).
-2. Tiến trình Kết xuất (Máy chủ Paper): Đóng vai trò như một màn hình hiển thị (Render Engine). Nó duy trì hiệu năng xử lý ở mức tuyệt đối (20 TPS) bởi mọi thao tác nặng về I/O đã bị đẩy sang tầng Python. Server chỉ cần mở cổng TCP lắng nghe lệnh RCON và ghi đè dữ liệu vào bộ nhớ.
 
+## 1. Xem thế giới flat
 
-3.2 Áp dụng tài liệu vào mã nguồn (Code Implementation)
-Lý thuyết về cấu trúc JSON Text Component và lệnh RCON đã được ánh xạ trực tiếp vào hàm biên dịch Payload trong Python như sau:
-Bước 1: Chuyển hóa dữ liệu thô sang cấu trúc Component
-Hàm `build_text_component` được viết để mô phỏng lại cấu trúc JSON của Mojang. Dữ liệu mảng các tiêu đề thu thập từ API được duyệt qua và bọc vào mảng `extra` để tạo ra các đoạn văn bản xuống dòng, đi kèm mã màu HEX nhằm tạo độ nổi bật quang học trên nền đen trong game.
-Bước 2: Xử lý định dạng chuỗi đặc biệt (String Escaping) cho RCON
-Lệnh gửi qua RCON tới Minecraft 1.20.5+ yêu cầu chuỗi JSON phải được serialize chính xác để không xung đột với cú pháp lệnh `/data modify`. Trong mã nguồn, logic xử lý sử dụng thư viện `json` nội tại của Python:
-json_str = json.dumps(component, ensure_ascii=False, separators=(",", ":"))
-command = f'/data merge entity @e[type=text_display,tag=hust_board,limit=1] {{text:\'{json_str}'}}'
-Tham số `ensure_ascii=False` là một ứng dụng kỹ thuật cực kỳ quan trọng. Nó chỉ thị cho Python giữ nguyên các ký tự UTF-8 (tiếng Việt có dấu như 'Đồ án', 'Bách Khoa') dưới dạng byte nguyên gốc, thay vì chuyển thành mã escape dạng `\uXXXX`. Sự tinh chỉnh này đảm bảo khi máy chủ Minecraft nhận gói tin TCP, nó sẽ hiển thị chính xác ngôn ngữ tự nhiên mà không bị vỡ font.
+Có hai cách, chọn một:
 
----
-    CHƯƠNG 4: NGHIÊN CỨU GIAO DIỆN UI/UX VÀ KẾT QUẢ HIỂN THỊ TRONG GAME
-4.1 Đặt vấn đề thiết kế UI/UX trong môi trường Voxel
-Mục tiêu của chương này là trả lời câu hỏi cốt lõi của đề tài: 'Một đoạn text ở thế giới thật dài 20 ký tự thì trong Minecraft cần phải xây dựng bảng tin to cỡ nào, bao nhiêu block mới nhìn được?'. Không giống như màn hình máy tính có mật độ điểm ảnh dày đặc (PPI), trong Minecraft, một khối (Block) đại diện cho một đơn vị không gian cố định ($1m^3$). Việc hiển thị chữ nổi lơ lửng nếu không tính toán kỹ sẽ dẫn đến hiện tượng chìm vào cảnh vật (Blending) hoặc không thể đọc được từ xa (Poor Readability).
-4.2 Thực nghiệm Đo lường Tỷ lệ và Kích thước Block
-Thực nghiệm được thiết lập trong game với một đoạn văn bản mẫu chuẩn 20 ký tự (ví dụ: 'THÔNG BÁO TỪ BÁCH KHOA'). Khoảng cách quan sát (Viewing Distance) lý tưởng được xác định là 10 mét (tương đương 10 block trong game).
-1. Trường hợp mặc định (Không can thiệp Scale):
-Tại cấu hình mặc định (Vector Scale `[1f, 1f, 1f]`), thực thể text_display hiển thị đoạn văn bản 20 ký tự với chiều rộng tổng cộng chỉ khoảng 0.8 block và chiều cao 0.2 block. Ở khoảng cách 10 block, góc nhìn của mắt người chơi bị thu hẹp đáng kể, các ký tự bị vỡ nét (Pixelated) và rất khó nhận diện nội dung.
-2. Áp dụng Ma trận phóng đại (Affine Transformation):
-Để giải quyết điểm mù UI/UX, mã nguồn thực thi chuỗi lệnh can thiệp NBT để áp dụng phép nhân ma trận: `scale:[3f, 3f, 3f]`. Kết quả thực nghiệm cho thấy đây là 'Tỷ lệ Vàng' (Golden Ratio) cho các khu vực sảnh ngoài trời.
-3. Kết luận về kích thước xây dựng bảng tin vật lý:
-Sau khi phóng đại gấp 3 lần, đoạn văn bản 20 ký tự mở rộng kích thước hiển thị. Để phần chữ nổi bật hoàn toàn, đề tài đã tiến hành xây dựng một phông nền (Background) vật lý ghép từ các khối Bê tông đen (Black Concrete). Kích thước tối thiểu thu được từ thực nghiệm để bọc vừa vặn vùng hiển thị này là: Chiều ngang 4 Blocks, Chiều cao 2 Blocks. Tổng diện tích bề mặt bảng tin cần thiết là 8 khối lập phương (8 block vuông).
-4.3 Cố định Góc nhìn quang học (Billboard Property)
-Trong UI/UX game 3D, các thực thể văn bản thường có xu hướng tự động quay mặt theo hướng di chuyển của camera người chơi (Billboard Center). Điều này gây ra sự phi thực tế nghiêm trọng đối với một bảng thông báo kiến trúc tĩnh. Dự án đã áp dụng tài liệu NBT để cưỡng chế thuộc tính `billboard: fixed` ngay khi triệu hồi thực thể. Kết quả là tấm bảng tin LED kích thước 4x2 blocks đóng vai trò như một màn hình thực tế hoàn hảo, cố định và sắc nét.
+| | **Cách A – Chơi đơn** (đơn giản nhất) | **Cách B – Chạy server kèm theo** (đầy đủ nhất) |
+|---|---|---|
+| Cần cài | Minecraft Java Edition 26.1.2 | Minecraft Java Edition 26.1.2 + Java 25 trở lên |
+| Xem được | Toàn bộ công trình, bảng tin 3D đã lưu trong world | Như cách A, cộng thêm plugin của đồ án (lệnh `/hustnews`, `/hocphan`…) |
+| Thời gian | Khoảng 2 phút | Khoảng 5 phút (lần đầu Paper tải khoảng 130 MB) |
 
----
-     
-        CHƯƠNG 5: TỐI ƯU HÓA LUỒNG DỮ LIỆU VÀ ĐÁNH GIÁ ĐỘ TRỄ
-5.1. Lý do cần tối ưu hóa mạng (The Bottleneck)
-Ở giai đoạn Prototype, hệ thống được lập trình theo cơ chế Stateless (Phi trạng thái). Mỗi vòng lặp (60 giây), hệ thống thực hiện hai chuỗi hành động tốn kém: mở HTTP get() rồi đóng, sau đó mở MCRcon() authenticate rồi đóng. Việc thực hiện quy trình bắt tay TCP (TCP 3-way Handshake) và đàm phán bảo mật (SSL/TLS) liên tục tạo ra một nút thắt cổ chai lớn về mặt thời gian.
+### Bước 0 – Tải repo về máy
 
-5.2. Cấu trúc lại mã nguồn với Persistent Connection
-File mã nguồn final đã áp dụng nguyên lý Kết nối duy trì (Persistent Connection) trên cả hai luồng:
-A. Tối ưu Ingestion (HTTP Keep-Alive):
-Trong hàm `main()`, một đối tượng `session = requests.Session()` được khởi tạo. Đối tượng này được truyền vào hàm cào dữ liệu ở mỗi chu kỳ. Session nội tại sẽ quản lý các kết nối Socket (urllib3 pool), cho phép tái sử dụng đường truyền đã thiết lập với máy chủ `hust.edu.vn`.
-B. Tối ưu Transport (Persistent RCON):
-Đối tượng `rcon_client` được di chuyển hoàn toàn ra ngoài vòng lặp `while True`. Hàm `rcon_client.connect()` chỉ được gọi đúng 1 lần duy nhất khi script khởi động. Khi đi vào vòng lặp, hệ thống tiết kiệm được hoàn toàn thời gian đóng/mở socket và thời gian gửi gói tin mã hóa SERVERDATA_AUTH.
+- Cách nhanh: trên trang GitHub bấm **Code → Download ZIP**, rồi giải nén (ví dụ ra `C:\MAH`).
+- Hoặc dùng git:
 
-5.3. Đo lường Độ trễ và Kết quả
-Để đánh giá mức độ thành công của quá trình tối ưu, hàm `time.perf_counter()` được áp dụng để đo End-to-End Latency. Phạm vi đo lường bắt đầu ngay trước lệnh gọi API và kết thúc khi nhận được phản hồi thành công từ RCON.
-start_time = time.perf_counter()
-titles = fetch_latest_titles(session, RSS_URL, NEWS_COUNT)
-response = update_text_display(titles, rcon_client)
-end_time = time.perf_counter()
-latency_ms = (end_time - start_time) * 1000
-Kết quả thực nghiệm cho thấy sự cải thiện vượt bậc: Thời gian trễ mạng được rút ngắn từ khoảng ~1400ms (ở phiên bản cũ) xuống chỉ còn xấp xỉ ~900ms. Sự tối ưu này đóng vai trò quyết định, đảm bảo thông tin trên hàng loạt bảng LED trong Metaverse Đại học Bách Khoa được cập nhật gần như ngay lập tức (Real-time), không gây ra bất kỳ sự gián đoạn nào cho trải nghiệm người dùng.
+  ```bat
+  git clone https://github.com/AugustLee25/MAH---Minecraft-Assitance-for-Hust.git
+  ```
 
----
-    Cách Cài đặt
-## 1. Yêu cầu môi trường (Prerequisites)
+> Nếu thầy đã tải repo **trước ngày 03/12/2026**: hãy tải lại ZIP (hoặc `git pull`). Bản cũ để world ở thư mục gốc và là bản chụp tháng 6/2026. Bản chính hiện nằm ở `paper-server/world`.
 
-Để hệ thống hoạt động, máy chủ cần được cài đặt sẵn các môi trường sau:
-* **Môi trường Game Server:**
-  - Java Development Kit (JDK) 21 (Bắt buộc để chạy lõi Paper 1.20.5+).
-  - Lõi máy chủ: PaperMC (Khuyên dùng bản 1.21.x).
-  - Game Client: Minecraft Java Edition 1.21.x.
-* **Môi trường Code (Python Daemon):**
-  - Python 3.11 trở lên.
+### Bước 1 – Chọn đúng phiên bản Minecraft 26.1.2
 
----
-## 2. Hướng dẫn Cài đặt (Installation)
+Mở **Minecraft Launcher** → tab **Installations** → **New installation** → mục *Version* chọn **release 26.1.2** → **Create** → bấm **Play** ở bản vừa tạo.
 
-**Bước 1: Tải mã nguồn**
-Clone repository này về máy của bạn:
-```bash
-git clone <đường-link-github-của-bạn>
-cd <tên-thư-mục-dự-án>
+World được lưu bằng 26.1.2 nên bản cũ hơn không đọc được (xem [mục 2](#2-vì-sao-mở-ra-lại-là-world-bình-thường)).
 
-```
-Bước 2: Cài đặt thư viện Python
-Mở Terminal/CMD tại thư mục dự án và chạy lệnh cài đặt các thư viện phụ thuộc:
+### Cách A – Mở bằng chế độ chơi đơn (Singleplayer)
 
-Bash
-```pip install requests beautifulsoup4 mcrcon lxml```
-(Có thể lưu lệnh này vào file requirements.txt và chạy pip install -r requirements.txt)
+1. Mở **File Explorer**, gõ `%APPDATA%\.minecraft\saves` vào thanh địa chỉ rồi nhấn Enter.
+2. Chép **nguyên thư mục** `paper-server\world` vào đây và đổi tên cho dễ nhận, ví dụ `MAH_VirtualCampus`. Kết quả phải đúng như sau:
 
----
-## 3. Cấu hình Máy chủ Minecraft (Server Configuration)
-Tải file paper-1.21-xxx.jar từ trang chủ PaperMC và đặt vào thư mục gốc.
+   ```text
+   %APPDATA%\.minecraft\saves\MAH_VirtualCampus\
+   ├── level.dat
+   ├── data\
+   ├── datapacks\
+   ├── dimensions\      ← chứa chunk và cài đặt flat, bắt buộc phải có
+   └── players\
+   ```
 
-Chạy file .jar lần đầu tiên, sau đó mở file eula.txt và đổi eula=false thành eula=true.
+3. Trong game chọn **Singleplayer**. World hiện trong danh sách với tên `world` (thư mục `MAH_VirtualCampus`). Chọn nó rồi bấm **Play Selected World**.
+4. Muốn bay và dịch chuyển: nhấn **Esc → Open to LAN**, bật **Allow Commands** (bản cũ gọi là *Allow Cheats*) → **Start LAN World**, rồi gõ `/gamemode creative`.
 
-Mở file server.properties và thiết lập các thông số RCON bắt buộc sau để cho phép Python giao tiếp với Game:
+> **Không** tạo world mới rồi chép đè từng phần (chỉ thư mục `region`, hoặc chỉ `level.dat`). Cài đặt flat nằm trong `dimensions/minecraft/overworld/data/minecraft/world_gen_settings.dat`. Thiếu file này, game sẽ sinh địa hình thường.
 
-Properties
-```
-enable-rcon=true
-rcon.port=25575
-rcon.password=123456
-```
-Khởi động lại máy chủ bằng lệnh:
+Ở chế độ chơi đơn, plugin của đồ án không chạy: các lệnh `/hocphan`, `/hustnews`… không có, nhưng mọi công trình và bảng tin 3D đã lưu vẫn hiển thị.
 
-DOS
-```
-java -jar <tên-file-paper>.jar
-VD: java -jar paper-26.1.2-64.jar
-```
+### Cách B – Chạy server Paper kèm theo (có plugin của đồ án)
+
+1. **Cài Java 25 trở lên**, ví dụ Eclipse Temurin 25 tại <https://adoptium.net/>. Kiểm tra bằng cách mở *Command Prompt* và gõ:
+
+   ```bat
+   java -version
+   ```
+
+   Số phiên bản phải từ **25** trở lên. Máy tác giả dùng Java 26.
+2. Vào thư mục `paper-server` và **nhấp đúp `start.bat`**. Ở lần chạy đầu, script sẽ:
+   - tạo `server.properties` từ `server.properties.example` (RCON tắt, người mới vào ở chế độ Creative);
+   - hỏi **có đồng ý Minecraft EULA không** (<https://aka.ms/MinecraftEULA>): bấm `Y`;
+   - để Paper tải thư viện và file server của Mojang (khoảng 130 MB, cần Internet, 1–3 phút).
+
+   Chờ đến khi cửa sổ hiện dòng `Done (...)! For help, type "help"`. Nếu Windows Firewall hỏi, chọn **Allow** cho Java.
+3. Mở Minecraft 26.1.2 → **Multiplayer → Add Server** → *Server Address*: `localhost` → **Done** → **Join Server**.
+4. Người vào lần đầu ở chế độ **Creative**: nhấn Space hai lần để bay. Muốn dùng lệnh `/tp`, gõ vào **cửa sổ server** (không có dấu `/`):
+
+   ```text
+   op <tên nhân vật của thầy>
+   ```
+
+5. **Tắt server**: gõ `stop` trong cửa sổ server. Đừng đóng ngang cửa sổ để world được lưu đầy đủ.
+
+Máy khác trong cùng mạng LAN muốn vào: thay `localhost` bằng địa chỉ IPv4 của máy chạy server (xem bằng lệnh `ipconfig`). Server đặt `online-mode=false` để tài khoản nào cũng vào được, vì vậy chỉ nên chạy trong máy cá nhân hoặc mạng LAN, không mở cổng ra Internet. `start.bat` cấp 2 GB RAM cho server (`-Xmx2G`), máy nên có từ 4 GB RAM trở lên.
+
+### Những chỗ nên xem trong world
+
+| Vị trí | Tọa độ (x, y, z) | Lệnh dịch chuyển |
+|---|---|---|
+| Điểm xuất hiện | 0, -61, 0 | `/tp @s 0 -60 0` |
+| Bảng tin 3D (thực thể `TextDisplay`, luôn quay về phía người xem) | 178, -56, 227 | `/tp @s 178 -60 220` |
+| Chỗ tác giả đứng lần cuối khi lưu world | 255, -45, 294 | `/tp @s 255 -45 294` |
+
+Mặt đất flat gồm 1 lớp bedrock, 2 lớp đất và 1 lớp cỏ; mặt cỏ ở **y = -61**. Nhấn **F3** để xem tọa độ đang đứng.
 
 ---
-## 4. Hướng dẫn Vận hành (Usage)
-Quá trình vận hành yêu cầu thực hiện song song trên Game Server và Terminal chạy Python.
 
-BƯỚC 4.1: Triệu hồi Bảng tin (Trong Game)
-Đăng nhập vào server Minecraft thông qua địa chỉ 127.0.0.1.
+## 2. Vì sao mở ra lại là world bình thường?
 
-Đứng tại vị trí bạn muốn đặt màn hình LED, mở khung chat/console (phím /) và dán lệnh sau để khởi tạo thực thể nhận dữ liệu:
+World được lưu bằng **Minecraft/Paper 26.1.2** theo định dạng mới. Dữ liệu không còn nằm ở vị trí mà các bản cũ vẫn tìm:
 
-Đoạn mã
-```
-/summon text_display ~ ~2 ~ {Tags:["hust_board"],billboard:"fixed",transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[3f,3f,3f]},text:'{"text":"HỆ THỐNG READY - CHỜ KẾT NỐI PYTHON..."}'}
-```
-(Lưu ý: Hệ thống hỗ trợ cập nhật hàng loạt màn hình. Bạn có thể sử dụng lệnh này nhiều lần ở các vị trí khác nhau trong trường. Tất cả sẽ được đồng bộ cùng lúc).
-
-BƯỚC 4.2: Khởi động Tiến trình Python
-Mở một cửa sổ Terminal/CMD mới, di chuyển vào thư mục dự án và chạy lệnh:
-
-Bash
-```
-python minecraft_news_rcon.py
+```text
+paper-server/world/
+├── level.dat                          ← chỉ còn thông tin chung (tên, điểm xuất hiện, phiên bản)
+├── data/                              ← bản đồ, scoreboard…
+├── players/                           ← dữ liệu người chơi
+└── dimensions/minecraft/
+    ├── overworld/
+    │   ├── region/                    ← chunk (công trình) của thế giới chính
+    │   ├── entities/                  ← thực thể, gồm bảng tin 3D
+    │   └── data/minecraft/
+    │       └── world_gen_settings.dat ← cài đặt FLAT (bedrock, 2 đất, cỏ; biome plains)
+    ├── the_nether/
+    └── the_end/
 ```
 
-Hình ảnh sau khi hoạt động:
-<img width="1199" height="693" alt="image" src="https://github.com/user-attachments/assets/3792376a-889b-46aa-a468-abb8c010f387" />
+Vì vậy:
 
+- **Mở bằng bản cũ hơn** (1.21.x trở xuống): game tìm chunk ở `world/region/` và cài đặt địa hình trong `level.dat`. Không thấy gì, nó tự sinh **địa hình thường** với seed ngẫu nhiên.
+- **Tạo world mới rồi chép đè vài thư mục**: world mới mang cài đặt *Default*. Chunk nào chưa có sẽ được sinh theo địa hình thường.
+- **Bản repo cũ** (trước lần cập nhật ngày 03/12/2026) chứa world chụp tháng 6/2026 ở thư mục gốc, chưa phải bản chính.
+
+**Cách sửa:** xóa world vừa tạo sai, chọn đúng bản **26.1.2**, rồi chép **nguyên thư mục** `paper-server/world` ([Cách A](#cách-a--mở-bằng-chế-độ-chơi-đơn-singleplayer)) hoặc chạy `start.bat` ([Cách B](#cách-b--chạy-server-paper-kèm-theo-có-plugin-của-đồ-án)).
+
+**Cách nhận biết đã mở đúng:** mặt đất phẳng tuyệt đối ở y = -61. Bảng tin 3D nằm ở (178, -56, 227).
+
+> Mở world bằng bản **mới hơn** 26.1.2 sẽ nâng cấp world một chiều; sau đó không mở lại bằng 26.1.2 được nữa. Nên giữ một bản sao trước khi thử.
 
 ---
-## 5. Cơ chế hoạt động & Tính năng nổi bật
-Đo lường độ trễ (Benchmarking): Script tự động tính toán End-to-End Latency bằng time.perf_counter() và in ra terminal ở mỗi chu kỳ thành công.
 
-Persistent Connection: Tái sử dụng HTTP Session (Keep-Alive) và duy trì Socket RCON ngoài vòng lặp, giúp thời gian cập nhật giảm từ ~1400ms xuống ~900ms (nhanh gấp 1.5 lần).
+## 3. Cấu trúc repo
 
-Trước khi tối ưu đường truyền RSS:
-<img width="1129" height="184" alt="image" src="https://github.com/user-attachments/assets/4cc5311b-00f4-47f4-be6d-2b86d375daa2" />
+```text
+MAH---Minecraft-Assitance-for-Hust/
+├── README.md                    ← hướng dẫn này
+├── PROJECT_STATE.md             ← nhật ký kỹ thuật chi tiết của đồ án
+├── mqtt-plugin/                 ← plugin Java (Maven, package vn.hust.plugin)
+│   ├── pom.xml, mvnw, mvnw.cmd
+│   └── src/main/
+│       ├── java/vn/hust/plugin/ ← MqttService, TopicRouter, các Handler/Command
+│       └── resources/           ← plugin.yml, config.yml (mật khẩu để trống)
+├── python-worker/               ← worker Python + script kiểm thử
+│   ├── rss_worker.py            ← cào RSS hust.edu.vn → tin nóng, bảng tin
+│   ├── course_worker.py         ← tra cứu học phần (API Toolhub)
+│   ├── halloffame_worker.py     ← ảnh vinh danh 128×128 (dither Floyd–Steinberg)
+│   ├── ai_worker.py             ← trợ lý ảo Google Gemini (/hoidap)
+│   ├── requirements.txt
+│   └── tests/                   ← test_board.py, test_breaking_news.py, ...
+├── tools/                       ← script sinh báo cáo Word và hình minh họa
+│                                  (cần thư mục docs/ chứa bản .md của báo cáo; thư mục này không có trong repo)
+└── paper-server/                ← server Paper dựng sẵn
+    ├── start.bat                ← chạy server (Windows)
+    ├── paper-26.1.2-64.jar      ← Paper 26.1.2, build 64
+    ├── server.properties.example← cấu hình mẫu (start.bat tự chép thành server.properties)
+    ├── bukkit.yml, spigot.yml, commands.yml, help.yml, wepif.yml, config/
+    ├── plugins/
+    │   ├── VirtualCampus_DungLM.jar   ← plugin của đồ án
+    │   └── worldedit-bukkit-7.4.3.jar ← WorldEdit (công cụ xây dựng)
+    └── world/                   ← THẾ GIỚI FLAT (định dạng 26.1.2)
+```
 
-Sau khi tối ưu đường truyền RSS:
-<img width="1138" height="168" alt="image" src="https://github.com/user-attachments/assets/9d7e4ab3-0f7d-4dfa-a8be-198fa0b4d5f4" />
-
-
-Tự chữa lành (Fault Tolerance): Nếu Game Server bị tắt đột ngột hoặc khởi động lại, script Python sẽ không bị Crash. Nó sẽ bắt các ngoại lệ mất kết nối socket và tự động tái thiết lập đường truyền (Reconnect) ngay khi Server hoạt động trở lại.
-
-Đồng bộ hàng loạt (Multi-display Sync): Sử dụng lệnh /execute as kết hợp Query Selector để cập nhật đồng loạt tất cả bảng tin có tag hust_board trong thế giới, thay vì bị giới hạn cập nhật 1 thực thể đơn lẻ như lệnh /data modify thông thường.
-
-Các tin nhắn được đồng bộ hàng loạt:
-<img width="2559" height="1432" alt="image" src="https://github.com/user-attachments/assets/9f426b38-5ad7-4970-88d8-c5118f4a4e6a" />
+Các thư mục `cache/`, `libraries/`, `versions/` và `logs/` của Paper không có trong repo. Paper tự tải và tạo lại chúng ở lần chạy đầu.
 
 ---
-## 6. Phân tích Chi tiết Kiến trúc & Logic Mã nguồn (Code Analysis)
 
-Mã nguồn của hệ thống (`minecraft_news_rcon.py`) không chỉ dừng lại ở một script gửi lệnh đơn thuần, mà được thiết kế theo các tiêu chuẩn kỹ thuật phần mềm dành cho Backend Service, bao gồm Phân tách module, Tối ưu hóa TCP và Cơ chế tự phục hồi.
+## 4. Chạy đầy đủ hệ thống (MQTT + worker)
 
-### 6.1. Kiến trúc Phân rã (Decoupled Architecture)
-Hệ thống áp dụng triệt để nguyên lý Phân tách mối quan tâm (Separation of Concerns), chia luồng xử lý thành 3 phân vùng độc lập:
-1. **Data Ingestion (Thu thập dữ liệu):** Hàm `fetch_latest_titles` đóng vai trò cào dữ liệu thô. Thay vì dùng Regex dễ sinh lỗi, dự án sử dụng `BeautifulSoup` với trình phân tích `xml` để trích xuất chính xác các thẻ `<title>` từ luồng RSS, sau đó giới hạn số lượng tin trả về bằng tham số `NEWS_COUNT`.
-2. **Payload Formatting (Định dạng Dữ liệu):** Hàm `build_text_component` bọc các chuỗi văn bản thô vào cấu trúc **JSON Text Component** của Mojang. Việc tổ chức các mảng `extra` với thuộc tính `color` và `bold` giúp tái tạo giao diện UI sắc nét trong không gian Voxel.
-3. **Transport (Vận chuyển RCON):** Hàm `send_rcon_command` chịu trách nhiệm giao tiếp Socket cấp thấp, bọc chuỗi NBT và đẩy vào máy chủ game.
+Phần này dành cho việc chạy dữ liệu thật. **Để xem world thì không cần.**
 
-### 6.2. Chiến lược Tối ưu hóa Luồng Mạng (TCP Optimization)
-Điểm sáng lớn nhất về mặt hiệu năng của hệ thống nằm ở cách quản lý vòng đời của các kết nối mạng:
-* **HTTP Keep-Alive (Session-based):** Việc khởi tạo `session = requests.Session()` ở ngoài vòng lặp `while True` giúp hệ thống không phải liên tục thực hiện quá trình bắt tay 3 bước (TCP 3-way Handshake) và đàm phán SSL/TLS với máy chủ `hust.edu.vn` ở mỗi chu kỳ 60 giây.
-* **Persistent RCON Connection:** Tương tự, đối tượng `MCRcon` được thiết lập và gọi `.connect()` một lần duy nhất khi khởi động script. Socket được giữ ở trạng thái mở (Persistent). Việc tái sử dụng đường hầm này giúp **độ trễ End-to-End giảm mạnh từ ~500ms xuống chỉ còn ~40ms**.
-
-### 6.3. Xử lý Dữ liệu NBT & Định dạng Đa ngôn ngữ (UTF-8)
-Để Minecraft (phiên bản 1.20.5+) có thể hiểu và hiển thị chính xác Tiếng Việt có dấu, mã nguồn sử dụng thủ thuật quan trọng trong quá trình Serialize dữ liệu:
+```text
+Worker Python ──publish JSON──► Broker MQTT ──► Plugin VirtualCampus_DungLM ──runTask()──► Người chơi
+(RSS, API Toolhub,               tcp://mqtt.toolhub.app:1883   MqttService → TopicRouter → Handler
+ ảnh, Gemini)
 ```
-python
-json_str = json.dumps(component, ensure_ascii=False, separators=(",", ":"))
-```
-Cờ ensure_ascii=False ngăn Python tự động chuyển đổi các ký tự Unicode (như Đồ án, Bách Khoa) thành chuỗi escape \uXXXX. Điều này giúp bảo toàn định dạng byte thô, ngăn chặn lỗi vỡ font hiển thị trên Client.
 
-Cờ separators=(",", ":") thực hiện nén chuỗi (Minify), loại bỏ toàn bộ khoảng trắng thừa để tiết kiệm băng thông khi truyền qua gói tin RCON.
+### 4.1. Cấu hình plugin
 
-6.4. Cơ chế Tự chữa lành (Fault Tolerance & Self-healing)
-Trong quá trình vận hành liên tục, kết nối TCP có thể bị gián đoạn (do máy chủ game khởi động lại, sụt mạng rớt gói tin). Hệ thống bắt chặn các rủi ro này bằng khối ngoại lệ thông minh:
-```
-Python
-RCON_RECONNECT_ERRORS = (socket.error, ConnectionError, BrokenPipeError, OSError)
-try:
-    return rcon_client.command(command)
-except RCON_RECONNECT_ERRORS as exc:
-    rcon_client.connect() # Tự động thiết lập lại đường truyền
-    return rcon_client.command(command)
-```
-Nếu xảy ra lỗi ```BrokenPipeError``` (Đường hầm TCP bị đứt), thay vì chương trình văng lỗi (Crash), Daemon sẽ tự động gọi lại hàm ```.connect()``` để khôi phục socket và gửi lại lệnh, đảm bảo tính liên tục (High Availability) cho hệ thống bảng tin.
+Lần chạy server đầu tiên, plugin tạo file `paper-server/plugins/VirtualCampus_DungLM/config.yml`. Repo để **trống mật khẩu**, nên thầy cần:
 
-6.5. Cập nhật Đa màn hình (Multi-display Synchronization)
-Thay vì sử dụng lệnh ```/data modify``` trực tiếp (vốn bị giới hạn bởi tham số ```limit=1``` gây lỗi chỉ cập nhật được màn hình đầu tiên), hệ thống sử dụng Query Selector nâng cao:
+1. Mở file đó và điền `password` của tài khoản broker (`username: "dunglm"`);
+2. Restart server (gõ `stop` rồi chạy lại `start.bat`).
 
+Khi chưa điền mật khẩu, plugin chỉ ghi log và tự thử kết nối lại (2 giây, tăng dần đến 60 giây). Server và world vẫn chạy bình thường.
+
+Muốn dùng broker trên chính máy mình (Mosquitto), sửa `broker-uri` thành `tcp://127.0.0.1:1883`.
+
+### 4.2. Chạy các worker
+
+Cần Python 3.11 trở lên. Mỗi worker chạy trong một cửa sổ riêng và chạy liên tục; nhấn Ctrl+C để dừng.
+
+```bat
+cd python-worker
+pip install -r requirements.txt
+
+python rss_worker.py        --host mqtt.toolhub.app --username <tài_khoản> --password <mật_khẩu>
+python course_worker.py     --host mqtt.toolhub.app --username <tài_khoản> --password <mật_khẩu>
+python halloffame_worker.py --host mqtt.toolhub.app --username <tài_khoản> --password <mật_khẩu>
+
+set GEMINI_API_KEY=<API key Google Gemini>
+python ai_worker.py         --host mqtt.toolhub.app --username <tài_khoản> --password <mật_khẩu>
 ```
-Python
-f"/execute as @e[type=text_display,tag=hust_board] run data modify entity @s text set value {json_str}"
-Lệnh /execute as sẽ quét toàn bộ không gian Virtual Campus. Bất kỳ thực thể nào mang thẻ hust_board đều sẽ bị ép thực thi lệnh thay đổi NBT lên chính nó (@s). Nhờ vậy, quản trị viên có thể summon hàng chục màn hình LED ở các khu vực khác nhau (Thư viện, Quảng trường C1, Cổng Parabol) và tất cả sẽ được đồng bộ hóa nội dung thời gian thực cùng một lúc.
+
+Không truyền `--host` thì worker dùng broker cục bộ `127.0.0.1:1883`. Chỉ chạy **một bản** mỗi worker trên mỗi broker.
+
+### 4.3. Lệnh trong game
+
+| Lệnh | Chức năng | Worker cần chạy |
+|---|---|---|
+| `/hustnews [status\|all\|off\|only\|add\|remove] [chuyên mục]` | Chọn chuyên mục tin tức muốn nhận; OP xem được trạng thái MQTT | `rss_worker.py` |
+| `/hocphan <mã học phần \| từ khóa>` | Tra cứu học phần, ví dụ `/hocphan IT3100` | `course_worker.py` |
+| `/vinhdanh <mã số sinh viên>` | Nhận bản đồ in ảnh sinh viên trên Con đường danh dự | `halloffame_worker.py` |
+| `/hoidap <câu hỏi>` | Hỏi trợ lý ảo HUST (Google Gemini) | `ai_worker.py` |
+
+Bảng tin 3D được cập nhật tự động qua topic retained, không cần lệnh.
+
+### 4.4. Topic MQTT
+
+Mọi topic bắt đầu bằng `minecraft/hust/v1/` (ACL của broker chỉ cho phép nhánh `minecraft/`):
+
+| Topic | Chiều | Ghi chú |
+|---|---|---|
+| `news/breaking` | worker → plugin | tin nóng, QoS 1, lọc theo vai trò và world |
+| `news/board` | worker → plugin | bảng tin 3D, **retained**; payload rỗng sẽ xóa bảng |
+| `course/req`, `course/res/{serverId}` | khứ hồi | tra cứu học phần |
+| `halloffame/req`, `halloffame/res/{serverId}` | khứ hồi | ảnh vinh danh 16.384 byte, mã hóa Base64 |
+| `ai/req`, `ai/res/{serverId}` | khứ hồi | trợ lý ảo Gemini |
+
+### 4.5. Thử nhanh với broker cục bộ
+
+Cài Mosquitto, chạy ở `127.0.0.1:1883`, đặt `broker-uri` của plugin về `tcp://127.0.0.1:1883`, rồi:
+
+```bat
+cd python-worker
+python tests\test_board.py            REM hiện bảng tin mẫu tại (0, 100, 0)
+python tests\test_board.py --clear    REM gỡ bảng và xóa bản tin retained
 ```
+
+---
+
+## 5. Build lại plugin từ mã nguồn
+
+Cần JDK 21 trở lên. Lần chạy đầu, `mvnw.cmd` tự tải Maven.
+
+```bat
+cd mqtt-plugin
+mvnw.cmd clean package
+copy target\VirtualCampus_DungLM.jar ..\paper-server\plugins\
+```
+
+Plugin build với Paper API 1.21.1, chạy được trên Paper 1.21.x (Java 21) và 26.x (Java 25 trở lên).
+
+---
+
+## 6. Bảo mật: những gì không có trong repo
+
+Repo để công khai nên **không chứa mật khẩu hay khóa API**:
+
+| Thông tin | Đặt ở đâu trên máy chạy | Ghi chú |
+|---|---|---|
+| Mật khẩu broker MQTT | `paper-server/plugins/VirtualCampus_DungLM/config.yml` | File được tạo ở lần chạy đầu; `.gitignore` đã loại |
+| Mật khẩu RCON | `paper-server/server.properties` | Không đưa lên; bản mẫu đã **tắt RCON** |
+| Gemini API key | Biến môi trường `GEMINI_API_KEY` hoặc tham số `--api-key` | Không ghi vào mã nguồn |
+
+Không mở cổng RCON 25575 và cổng MQTT ra Internet nếu không cần.
+
+---
+
+## 7. Xử lý sự cố
+
+| Hiện tượng | Nguyên nhân | Cách xử lý |
+|---|---|---|
+| Vào world thấy đồi núi, cây cối thay vì mặt phẳng | Sai phiên bản, hoặc chép thiếu file | Xem [mục 2](#2-vì-sao-mở-ra-lại-là-world-bình-thường) |
+| Launcher hoặc server báo khác phiên bản (*Outdated/Incompatible client*) | Launcher đang chạy bản khác 26.1.2 | Tạo installation **release 26.1.2** ([Bước 1](#bước-1--chọn-đúng-phiên-bản-minecraft-2612)) |
+| `start.bat` báo chưa cài Java, hoặc Paper báo cần Java mới hơn (*Unsupported Java*, `UnsupportedClassVersionError`) | Chưa có Java hoặc Java dưới 25 | Cài Java 25 trở lên rồi chạy lại `start.bat` |
+| Lần đầu chạy, Paper đứng lâu hoặc báo lỗi khi tải file | Paper cần Internet để tải thư viện và file server của Mojang | Kiểm tra mạng rồi chạy lại |
+| Cửa sổ server tắt ngay và nhắc EULA | Chưa đồng ý EULA | Chạy lại `start.bat`, bấm `Y` |
+| `FAILED TO BIND TO PORT` | Cổng 25565 đang bị server khác dùng | Tắt server kia, hoặc đổi `server-port` trong `server.properties` |
+| `/tp` báo không có quyền | Chưa có quyền OP | Server: gõ `op <tên>` trong cửa sổ server. Chơi đơn: Open to LAN, bật Allow Commands |
+| Log lặp lại thông báo MQTT không kết nối được | Chưa điền mật khẩu broker | Bình thường khi chỉ xem world; điền theo [mục 4.1](#41-cấu-hình-plugin) nếu cần dữ liệu thật |
+| Báo world đang được dùng (`session.lock`) | World đang mở ở server hoặc game khác | Đóng nơi đang mở rồi mở lại |
+
+---
+
+## 8. Lịch sử phát triển
+
+- **Giai đoạn 1 (6–7/2026):** script Python cào RSS rồi ghi thẳng vào game qua RCON (`text_display`). Mã nguồn và README cũ của giai đoạn này vẫn còn trong lịch sử repo, xem tại commit [`60e2cfe`](https://github.com/AugustLee25/MAH---Minecraft-Assitance-for-Hust/tree/60e2cfee0e5d7d466940a358ac2d89444058f247).
+- **Giai đoạn 2 (9/2026):** chuyển sang kiến trúc MQTT microservices. Có bảng tin 3D (retained), tin nóng có lọc, tra cứu học phần khứ hồi, Con đường danh dự (ảnh 128×128) và trợ lý ảo Gemini.
+- Chi tiết kỹ thuật, kết quả kiểm thử và các quyết định thiết kế: xem [`PROJECT_STATE.md`](PROJECT_STATE.md).

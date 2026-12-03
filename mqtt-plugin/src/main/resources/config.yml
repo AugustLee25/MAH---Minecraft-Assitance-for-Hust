@@ -1,0 +1,46 @@
+# File: mqtt-plugin/src/main/resources/config.yml
+# ==============================================================
+#  VirtualCampus_DungLM - Virtual Campus (HUST) - Lê Minh Dũng 20235686
+#  Sửa file này tại: plugins/VirtualCampus_DungLM/config.yml rồi restart server
+# ==============================================================
+
+mqtt:
+  # tcp:// = kết nối thường | ssl:// = có TLS
+  # Broker của thầy (production). Đổi lại "tcp://127.0.0.1:1883" nếu chạy Mosquitto ở máy mình.
+  broker-uri: "tcp://mqtt.toolhub.app:1883"
+  # Plugin tự thêm hậu tố ngẫu nhiên -> nhiều server dùng chung broker không bị "đá" nhau
+  client-id-prefix: "vc-dunglm"
+  # Broker production bắt buộc đăng nhập; ACL chỉ cho phép topic bắt đầu bằng minecraft/
+  username: "dunglm"
+  # Mật khẩu KHÔNG lưu trong mã nguồn (repo công khai): điền vào
+  # plugins/VirtualCampus_DungLM/config.yml trên máy chạy server rồi restart.
+  password: ""
+  keep-alive-seconds: 30
+  connection-timeout-seconds: 10
+  # Kết nối lại khi broker chưa chạy / rớt mạng: 2s, 4s, 8s ... tối đa 60s
+  retry:
+    initial-delay-seconds: 2
+    max-delay-seconds: 60
+
+news:
+  breaking:
+    topic: "minecraft/hust/v1/news/breaking"
+    qos: 1
+    # Người chơi chưa từng dùng /hustnews: "all" (nhận hết) hoặc "none" (chỉ tin khẩn)
+    default-subscription: "all"
+    # Cắt tiêu đề quá dài trong khung chat
+    max-title-length: 120
+    # Số id tin gần nhất được ghi nhớ để chống hiển thị trùng (QoS 1 có thể giao lặp)
+    dedup-cache-size: 500
+    # Bỏ qua tin đăng cách đây quá N phút (0 = không kiểm tra)
+    max-age-minutes: 1440
+    time-zone: "Asia/Ho_Chi_Minh"
+    # Mã chuyên mục (khớp trường "category" trong JSON) -> tên hiển thị.
+    # Mã chỉ gồm chữ thường không dấu, số, "_" hoặc "-".
+    categories:
+      thongbao: "Thông báo chung"
+      daotao: "Đào tạo"
+      hocbong: "Học bổng"
+      tuyensinh: "Tuyển sinh"
+      sukien: "Sự kiện"
+      nghiencuu: "Nghiên cứu"

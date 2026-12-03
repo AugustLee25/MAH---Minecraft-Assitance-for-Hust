@@ -1,0 +1,61 @@
+# File: mqtt-plugin/src/main/resources/plugin.yml
+name: VirtualCampus_DungLM
+version: '${project.version}'
+main: vn.hust.plugin.MyMqttPlugin
+api-version: '1.21'
+description: Virtual Campus (HUST) - nhận dữ liệu từ MQTT và hiển thị trong game
+authors: [Le Minh Dung]
+website: https://hust.edu.vn
+
+commands:
+  hustnews:
+    description: Chọn chuyên mục tin tức HUST muốn nhận
+    usage: /<command> [status|all|off|only|add|remove] [chuyên mục...]
+    aliases: [news, tintuc]
+    permission: hust.news.subscribe
+  hocphan:
+    description: Tra cứu thông tin học phần HUST
+    usage: /<command> <mã học phần | từ khóa>
+    aliases: [tracuuhp]
+    permission: hust.course.lookup
+  vinhdanh:
+    description: Nhận bản đồ ảnh sinh viên trên Con đường danh dự
+    usage: /<command> <mã số sinh viên>
+    aliases: [halloffame]
+    permission: hust.halloffame.use
+  hoidap:
+    description: Hỏi trợ lý ảo HUST (Google Gemini)
+    usage: /<command> <câu hỏi>
+    aliases: [hoi, ai]
+    permission: hust.ai.use
+
+permissions:
+  hust.course.lookup:
+    description: Được tra cứu học phần bằng /hocphan
+    default: true
+  hust.halloffame.use:
+    description: Được nhận bản đồ vinh danh bằng /vinhdanh
+    default: true
+  hust.ai.use:
+    description: Được hỏi trợ lý ảo bằng /hoidap
+    default: true
+  hust.news.receive:
+    description: Được nhận Breaking News
+    default: true
+  hust.news.subscribe:
+    description: Được tự chọn chuyên mục tin tức
+    default: true
+  hust.news.admin:
+    description: Xem trạng thái kết nối MQTT
+    default: op
+  # Vai trò dùng cho trường "audience.roles" trong JSON (gán bằng LuckPerms).
+  # Khai báo default:false để OP KHÔNG tự động có mọi vai trò.
+  hust.role.sinhvien:
+    description: Vai trò sinh viên
+    default: false
+  hust.role.giangvien:
+    description: Vai trò giảng viên
+    default: false
+  hust.role.khach:
+    description: Vai trò khách tham quan
+    default: false

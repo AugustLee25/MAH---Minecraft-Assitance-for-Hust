@@ -1,3 +1,0 @@
-#By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA).
-#Mon May 18 08:44:01 GMT+07:00 2026
-eula=TRUE
