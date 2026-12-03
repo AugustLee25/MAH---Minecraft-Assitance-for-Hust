@@ -73,7 +73,7 @@ MODEL_CHAIN = [
 ]
 API_KEY_ENV = "GEMINI_API_KEY"
 API_KEY = ""  # KHÔNG ghi key vào mã nguồn (repo công khai): đặt biến môi trường GEMINI_API_KEY hoặc dùng --api-key
-REQUEST_BUDGET_SEC = 12.0             # plugin chờ 15 giây; chừa thời gian cho MQTT
+REQUEST_BUDGET_SEC = 12.0             # plugin chờ 12 giây; chừa thời gian cho MQTT
 MAX_OUTPUT_TOKENS = 1200               # càng ít token càng nhanh; đủ cho câu trả lời 150 ký tự
 TEMPERATURE = 0.7
 SYSTEM_PROMPT = (
