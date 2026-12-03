@@ -637,7 +637,7 @@ Môi trường: Python 3.14 + google-generativeai 0.8.6, Mosquitto local; build 
 - Request/reply: lưu reqId **trước** khi publish; dùng `ConcurrentHashMap.remove()` làm điểm quyết định duy nhất giữa phản hồi và timeout.
 - `requests` với `timeout=(connect, read)`: `read` là thời gian chờ **mỗi lần đọc**, không phải tổng; muốn giới hạn tổng phải tự kiểm tra hạn.
 - Git Bash `kill $!` không dừng được `python.exe` native trên Windows: dùng PowerShell `Start-Process -PassThru` + `Stop-Process`.
-- Local server là Paper **26.1.2** (Java 26); server thầy dự kiến dùng 1.21.1 (Java 21). Plugin build với API 1.21.1 chạy được trên cả hai.
+- Local server là Paper **26.1.2** (Java 26). Server thầy đang chạy Paper **26.3** (kiểm tra 03/12/2026; địa chỉ ghi trong `deploy/servers.local.md`, không đưa lên GitHub). Plugin build với API 1.21.1, đã chạy thử trên Paper 1.21.1 và 26.1.2, chưa thử trên 26.3.
 - Bảo mật: `server.properties` đang bật RCON (`enable-rcon=true`); mật khẩu RCON chỉ lưu trên máy, file này không đưa lên GitHub (repo chỉ có `server.properties.example` đã tắt RCON). Tuyệt đối không mở port 25575 ra Internet.
 - Mật khẩu MQTT production **chỉ** nằm trong `paper-server/plugins/VirtualCampus_DungLM/config.yml` trên máy chạy server (đã .gitignore). `config.yml` trong mã nguồn và file jar để trống `password` nên repo GitHub công khai không lộ mật khẩu; đổi mật khẩu thì sửa trực tiếp file đó rồi restart server.
 - Đổi `name:` trong plugin.yml cũng đổi theo: thư mục dữ liệu (`plugins/<name>/`) và **namespace của PDC** (`NamespacedKey(plugin, ...)` dùng tên plugin viết thường). Vì vậy sau khi đổi tên, lựa chọn `/hustnews` của người chơi, trạng thái bảng tin và cache bản đồ cũ coi như bắt đầu lại từ đầu.
